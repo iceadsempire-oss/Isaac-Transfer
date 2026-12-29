@@ -21,22 +21,15 @@ jobs:
       - name: Patch buildozer rc bug
         run: |
           python3 - << 'PY'
-          import pathlib, buildozer, re
+          import pathlib, buildozer
           p = pathlib.Path(buildozer.__file__).parent / "targets/android.py"
-          lines = p.read_text().splitlines()
-          out = []
-          for i, line in enumerate(lines):
-              if ".append(parse(" in line and any("build-tools" in x for x in lines[max(0, i-6):i]):
-                  indent = line[:len(line)-len(line.lstrip())]
-                  var = re.search(r"parse\((\w+)\)", line).group(1)
-                  out.append(f"{indent}if '-' not in str({var}):")
-                  out.append("    " + line)
-              else:
-                  out.append(line)
-          p.write_text("\n".join(out) + "\n")
-          print("patched", p)
+          t = p.read_text()
+          old = "if not line.strip().startswith('build-tools;'):"
+          new = "if not line.strip().startswith('build-tools;') or '-rc' in line:"
+          assert old in t, "exact line not found"
+          p.write_text(t.replace(old, new))
+          print("patched ok")
           PY
-          grep -n "build-tools" $(python3 -c "import buildozer,pathlib;print(pathlib.Path(buildozer.__file__).parent/'targets/android.py')")
 
       - name: Build APK
         run: |
