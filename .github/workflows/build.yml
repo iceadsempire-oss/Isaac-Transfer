@@ -1,25 +1,50 @@
 name: Build APK
+
 on:
-  workflow_dispatch:
   push:
     branches: [ main ]
+  workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.10'
+
       - name: Install tools
         run: |
-          sudo apt update
-          sudo apt install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
-          pip install --upgrade pip
-          pip install buildozer cython==0.29.36 virtualenv
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
+          pip3 install --upgrade pip
+          pip3 install buildozer cython==0.29.36
+
+      - name: Patch buildozer rc bug
+        run: |
+          python3 - << 'PY'
+          import pathlib, buildozer, re
+          p = pathlib.Path(buildozer.__file__).parent / "targets/android.py"
+          lines = p.read_text().splitlines()
+          out = []
+          for i, line in enumerate(lines):
+              if ".append(parse(" in line and any("build-tools" in x for x in lines[max(0, i-6):i]):
+                  indent = line[:len(line)-len(line.lstrip())]
+                  var = re.search(r"parse\((\w+)\)", line).group(1)
+                  out.append(f"{indent}if '-' not in str({var}):")
+                  out.append("    " + line)
+              else:
+                  out.append(line)
+          p.write_text("\n".join(out) + "\n")
+          print("patched", p)
+          PY
+          grep -n "build-tools" $(python3 -c "import buildozer,pathlib;print(pathlib.Path(buildozer.__file__).parent/'targets/android.py')")
+
       - name: Build APK
-        run: buildozer android debug
-      - uses: actions/upload-artifact@v4
+        run: |
+          export PATH=$HOME/.local/bin:$PATH
+          yes | buildozer -v android debug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
-          name: IsaacTransfer-APK
+          name: calculator-apk
           path: bin/*.apk
